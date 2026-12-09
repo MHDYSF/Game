@@ -1,0 +1,886 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>المنقلة السورية</title>
+<script>
+  // Load the Facebook Instant Games SDK only when running inside Facebook (or with ?fb=1 for testing).
+  if (/fbsbx\.com|facebook\.com/.test(location.hostname) || /[?&]fb=1/.test(location.search))
+    document.write('<script src="https://connect.facebook.net/en_US/fbinstant.7.1.js"><\/script>');
+</script>
+<script src="config.js"></script>
+<script src="fb.js"></script>
+<script src="engine.js"></script>
+<style>
+  :root { --wood1:#8b5a2b; --wood2:#5e3a1a; --pit:#3d2410; --gold:#e9c46a; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { margin:0; font-family:"Segoe UI",Tahoma,Arial,sans-serif; background:radial-gradient(circle at top,#3b2a1c,#140c06); color:#f6ead7; min-height:100vh; display:flex; justify-content:center; align-items:center; user-select:none; overflow-x:hidden; }
+  .screen { display:none; width:min(960px,96vw); padding:16px; text-align:center; }
+  .screen.active { display:block; }
+  h1 { font-size:clamp(2rem,7vw,3.6rem); color:var(--gold); text-shadow:0 3px 0 #000; margin:.2em 0; }
+  .menu button, .btn { display:block; margin:12px auto; width:min(320px,90%); padding:14px; font-size:1.2rem; border:none; border-radius:12px; cursor:pointer; background:linear-gradient(#c8924f,#8b5a2b); color:#fff; box-shadow:0 4px 0 #4a2c12; font-family:inherit; }
+  .btn.small { display:inline-block; width:auto; padding:8px 16px; font-size:1rem; margin:6px; }
+  .menu button:active, .btn:active { transform:translateY(3px); box-shadow:0 1px 0 #4a2c12; }
+  input { font-family:inherit; font-size:1.3rem; padding:10px; border-radius:10px; border:2px solid var(--gold); width:min(220px,80%); text-align:center; }
+  .board { direction:ltr; position:relative; border-radius:14px; padding:clamp(8px,2vw,18px);
+    background:
+      repeating-linear-gradient(90deg, #0000 0 3px, #5a361a22 3px 4px, #0000 4px 11px, #ffffff10 11px 12px),
+      repeating-linear-gradient(90deg, #b78250 0 90px, #a8733f 90px 140px, #bf8c5a 140px 230px),
+      #b07a48;
+    border:clamp(6px,1.4vw,12px) solid #8a5a30; border-top-color:#c79563; border-bottom-color:#6b4222;
+    box-shadow:inset 0 2px 0 #ffffff30, inset 0 -4px 10px #0005, 0 14px 30px #000b; }
+  .board::before, .board::after { content:''; position:absolute; left:50%; width:16px; height:10px; transform:translateX(-50%); background:linear-gradient(#9a9a9a,#555); border-radius:2px; box-shadow:0 1px 2px #000a; }
+  .board::before { top:calc(50% - 5px); } .board::after { display:none; }
+  .row { display:grid; grid-template-columns:repeat(7,1fr); gap:clamp(4px,1.2vw,12px); }
+  .divider { height:4px; margin:clamp(6px,1.4vw,12px) 1%; background:linear-gradient(#5a361a,#d4a373); border-radius:2px; opacity:.7; }
+  /* ---- 3D carved pits: light comes from the top-left ---- */
+  .pit { position:relative; z-index:0; isolation:isolate; aspect-ratio:1; border-radius:50%;
+    /* bowl floor: lighter where the light reaches (lower right), darker under the top wall */
+    background:
+      radial-gradient(ellipse 70% 60% at 56% 64%, #7a4c28 0%, #5e3819 40%, #42240e 68%, #2a1606 86%, #1a0d03 100%);
+    --depth: inset 0 16px 18px -4px #000d, inset 6px 0 12px -6px #0009, inset -4px -8px 12px -6px #f2c08a55;
+    --rim: 0 0 0 3px #a8743f, 0 0 0 4px #6e4520, 0 3px 2px 4px #f3d2a433, 0 -2px 3px 4px #2a160755;
+    box-shadow: var(--depth), var(--rim);
+    transition:box-shadow .2s, transform .2s; }
+  /* bevelled rim: highlight on the lower-right lip, shade on the upper-left lip */
+  .pit::before { content:''; position:absolute; inset:-4px; border-radius:50%; pointer-events:none; z-index:-1;
+    background:conic-gradient(from 200deg, #3a2210 0deg, #8a5a30 70deg, #f0c995 160deg, #d9a56c 220deg, #8a5a30 290deg, #3a2210 360deg);
+    -webkit-mask:radial-gradient(circle closest-side, transparent calc(100% - 6px), #000 calc(100% - 5px)); mask:radial-gradient(circle closest-side, transparent calc(100% - 6px), #000 calc(100% - 5px)); }
+  /* the top wall casts a shadow over the stones lying near it */
+  .pit::after { content:''; position:absolute; inset:0; border-radius:50%; pointer-events:none; z-index:60;
+    background:radial-gradient(ellipse 95% 95% at 56% 62%, transparent 58%, #0000004d 74%, #000000b3 100%);
+    box-shadow: inset 0 12px 14px -6px #000c; }
+  .pit .count { z-index:70; }
+  .pit.bump { animation:bump .18s ease; }
+  @keyframes bump { 50% { transform:scale(1.04); } }
+  .pit.legal { cursor:pointer; box-shadow:var(--depth), var(--rim), 0 0 0 7px #e9c46a99; }
+  .pit.legal:hover { transform:scale(1.04); }
+  .pit.selected { box-shadow:var(--depth), var(--rim), 0 0 0 7px #fff; }
+  .pit.next { cursor:pointer; animation:pulse .9s infinite; }
+  @keyframes pulse { 50% { box-shadow:var(--depth), var(--rim), 0 0 0 8px #7dd3fc; } }
+  .pit.wrong { animation:shake .3s; }
+  @keyframes shake { 25%{transform:translateX(-5px)} 75%{transform:translateX(5px)} }
+  .pit.capture { animation:cap .5s ease 2; }
+  @keyframes cap { 50% { box-shadow:var(--depth), var(--rim), 0 0 0 9px #ef4444; transform:scale(1.08);} }
+  .stones { position:absolute; inset:9%; }
+  /* ---- 3D pebbles: rounded body shading, specular glint, contact shadow ---- */
+  .stone { position:absolute; width:31%; height:25%; border-radius:50% 47% 52% 48% / 55% 52% 48% 45%;
+    background:
+      radial-gradient(ellipse 60% 55% at 34% 28%, color-mix(in srgb, var(--c) 45%, #fff) 0%, transparent 70%),
+      radial-gradient(ellipse 120% 120% at 38% 32%, var(--c) 35%, color-mix(in srgb, var(--c) 55%, #000) 75%, color-mix(in srgb, var(--c) 25%, #000) 100%);
+    box-shadow: 2px 4px 4px -1px #000b, 0 1px 1px #0008, inset -2px -3px 4px #0006, inset 1px 1px 2px #ffffff40; }
+  .stone::before { content:''; position:absolute; left:16%; top:76%; width:80%; height:34%; border-radius:50%; z-index:-1;
+    background:radial-gradient(ellipse, #000a, transparent 70%); filter:blur(1.5px); }
+  .stone::after { content:''; position:absolute; left:22%; top:14%; width:24%; height:18%; border-radius:50%;
+    background:radial-gradient(ellipse, #ffffffd9 0%, #ffffff55 45%, #fff0 75%); }
+  .fly { position:fixed; z-index:6; width:14px; height:11px; pointer-events:none; transition:left .55s cubic-bezier(.5,-0.3,.6,1), top .55s cubic-bezier(.5,-0.3,.6,1), opacity .55s; }
+  .drop { position:fixed; z-index:3; width:12px; height:9px; pointer-events:none; animation:fall .2s ease-in forwards; }
+  @keyframes fall { from { transform:translate(-50%,-260%) scale(1.2); } to { transform:translate(-50%,-50%) scale(.9); opacity:.2; } }
+  .player.gain { animation:gain .5s ease 2; }
+  @keyframes gain { 50% { transform:scale(1.12); box-shadow:0 0 22px #e9c46a; } }
+  .count { position:absolute; bottom:-4px; left:50%; transform:translateX(-50%); background:#000a; font-size:clamp(.7rem,2vw,.95rem); padding:0 7px; border-radius:8px; }
+  .count.hidden { background:#7f1d1d; }
+  .hud { display:flex; justify-content:space-between; align-items:center; gap:8px; margin:10px 0; flex-wrap:wrap; }
+  .player { padding:8px 16px; border-radius:12px; background:#0005; border:2px solid transparent; min-width:130px; }
+  .player.turn { border-color:var(--gold); box-shadow:0 0 14px #e9c46a77; }
+  .player .avatar { width:34px; height:34px; border-radius:50%; vertical-align:middle; margin-left:8px; border:2px solid var(--gold); object-fit:cover; }
+  .player .off { color:#f87171; font-size:.8rem; }
+  .score { font-size:1.6rem; color:var(--gold); }
+  #msg { min-height:1.6em; font-size:1.1rem; margin:8px; }
+  .panel { background:#0006; border-radius:16px; padding:20px; text-align:right; line-height:1.9; }
+  .panel label { display:block; margin:10px 0; }
+  select { font-family:inherit; font-size:1rem; padding:4px 8px; border-radius:6px; }
+  .overlay { position:fixed; inset:0; background:#000b; display:none; align-items:center; justify-content:center; z-index:5; }
+  .overlay.show { display:flex; }
+  .overlay .panel { text-align:center; background:#3b2414; border:3px solid var(--gold); }
+  #hand { position:fixed; z-index:4; pointer-events:none; width:clamp(150px,26vw,270px); overflow:visible; transition:left .3s ease, top .3s ease; display:none; filter:drop-shadow(6px 10px 6px #0009); }
+  /* Photo hand (assets/hand.png). Anchor = front of the hand (thumb tip): 4% across, 55% down */
+  #hand img.photo { display:none; width:100%; height:auto; transform-origin:4% 55%; }
+  #hand.photo { filter:drop-shadow(10px 16px 10px #000a); }
+  /* opponent: the hand reaches in from the far side of the board (photo turned 180°) */
+  /* own hand leans down toward the player, mirroring the opponent (210° = 30° + 180°) */
+  #hand.photo:not(.opp) img.photo { rotate:30deg; }
+  #hand.photo.opp img.photo { rotate:210deg; scale:.9; transform-origin:4% 55%; }
+  #hand.photo.opp .in { left:27%; right:auto; top:66%; bottom:auto; }
+  #hand.photo svg { display:none !important; }
+  #hand.photo img.photo { display:block; }
+  #hand.photo .in { left:4%; top:42%; }
+  #hand.photo.tap img.photo { animation:ptap .26s ease; }
+  @keyframes ptap { 50% { transform:translate(-1%,5%) rotate(-6deg); } }
+  #hand.photo.grab img.photo { animation:pgrab .62s ease; }
+  @keyframes pgrab { 0% { transform:translateY(-12%) rotate(4deg) scale(1.04); } 55% { transform:translateY(5%) rotate(-3deg) scale(.97); } 100% { transform:none; } }
+  #hand.three svg { display:none !important; }
+  #hand.three { width:0 !important; filter:none; }
+  #hand.three .in { left:-58px; top:-14px; z-index:5; }
+  #hand svg { display:none; width:100%; height:auto; overflow:visible; }
+  #hand.pinch .pose-pinch { display:block; }
+  #hand.scoop .pose-scoop { display:block; }
+  #hand.tap .pose-pinch { animation:tap .25s ease; }
+  @keyframes tap { 0%,100%{transform:none} 45%{transform:translate(-2%,4%) rotate(-4deg)} }
+  #hand.grab .pose-scoop .fingers { animation:grab .55s ease forwards; transform-origin:50% 0; }
+  @keyframes grab { 0%{transform:scaleY(1.15)} 60%{transform:scaleY(.8)} 100%{transform:scaleY(.85)} }
+  #hand.grab .pose-scoop { animation:lift .6s ease; }
+  @keyframes lift { 0%{transform:translateY(5%)} 60%{transform:translateY(2%)} 100%{transform:none} }
+  #hand .in { position:absolute; top:62%; left:-14%; font-size:.9rem; background:var(--gold); color:#3b2414; border-radius:10px; padding:0 6px; font-weight:bold; }
+  .stats-table { width:100%; border-collapse:collapse; text-align:center; margin:6px 0 16px; }
+  .stats-table th, .stats-table td { padding:8px 4px; border-bottom:1px solid #ffffff22; }
+  .stats-table th { color:var(--gold); font-weight:normal; }
+  .stats-table td.win { color:#86efac; font-weight:bold; } .stats-table td.loss { color:#fca5a5; }
+  .stats-sum { display:flex; justify-content:space-around; text-align:center; margin-bottom:10px; }
+  .stats-sum b { display:block; font-size:2rem; color:var(--gold); }
+  #resultStats { font-size:.95rem; opacity:.85; }
+  /* right-click menu (undo the chosen pit) */
+  .ctx { position:fixed; z-index:20; display:none; min-width:220px; background:#2b1a0e; border:2px solid var(--gold); border-radius:12px; padding:6px; box-shadow:0 10px 24px #000c; }
+  .ctx.show { display:block; }
+  .ctx button { display:block; width:100%; text-align:right; padding:10px 14px; font:inherit; font-size:1.05rem; color:#f6ead7; background:none; border:none; border-radius:8px; cursor:pointer; }
+  .ctx button:hover:not(:disabled) { background:#e9c46a33; }
+  .ctx button:disabled { opacity:.45; cursor:default; }
+  .ctx .hint { font-size:.8rem; opacity:.7; padding:2px 14px 6px; }
+  .session-table { width:100%; border-collapse:collapse; text-align:center; font-size:.95rem; }
+  .session-table th { color:var(--gold); font-weight:normal; padding:8px 4px; border-bottom:2px solid #e9c46a55; }
+  .session-table td { padding:8px 4px; border-bottom:1px solid #ffffff1a; }
+  .session-table tr.latest td { background:#e9c46a1a; }
+  .res-w { color:#86efac; font-weight:bold; } .res-l { color:#fca5a5; } .res-d { color:#e5e7eb; }
+  .session-bar { margin:8px auto 0; max-width:760px; background:#0006; border:1px solid #e9c46a44; border-radius:12px; padding:6px 12px; text-align:right; }
+  .session-bar summary { cursor:pointer; list-style:none; text-align:center; font-size:1rem; }
+  .session-bar summary::-webkit-details-marker { display:none; }
+  .session-bar summary b { color:var(--gold); }
+  .session-bar[open] summary { margin-bottom:6px; }
+  #sessionList { max-height:34vh; overflow:auto; }
+  .session-links { text-align:center; margin:8px 0 2px; }
+  .session-links button { background:none; border:none; color:var(--gold); font:inherit; font-size:.9rem; cursor:pointer; text-decoration:underline; margin:0 8px; }
+  .session-empty { text-align:center; opacity:.7; padding:20px; }
+  .code { font-size:2.4rem; letter-spacing:.3em; color:var(--gold); }
+</style>
+</head>
+<body>
+
+<section id="menu" class="screen active">
+  <h1>المنقلة السورية</h1>
+  <p>لعبة شعبية سورية تقليدية</p>
+  <div class="menu">
+    <button onclick="startGame('cpu')">🖥️ العب ضد الحاسوب</button>
+    <button onclick="playWithFriend()">👥 العب ضد صديق</button>
+  </div>
+  <p class="credit" style="margin-top:28px;opacity:.75;font-size:14px;letter-spacing:1px" dir="ltr">Produced by <b>MHD YSF MHD</b></p>
+</section>
+
+<section id="online" class="screen">
+  <h1>العب ضد صديق</h1>
+  <div class="panel" style="text-align:center">
+    <div id="fbFriend" style="display:none">
+      <p>اختر صديقاً من فيسبوك لترسل له دعوة. تُلعب المباراة بالأدوار: يصل صديقك إشعار عندما يحين دوره.</p>
+      <button class="btn" onclick="inviteFacebookFriend()">📨 ادعُ صديقاً من فيسبوك</button>
+    </div>
+    <div id="noFb" style="display:none">
+      <p>اللعب ضد صديق متاح داخل ألعاب فيسبوك.</p>
+      <p style="opacity:.75;font-size:.9rem">افتح «المنقلة السورية» من فيسبوك لدعوة أصدقائك واللعب معهم.</p>
+    </div>
+    <div id="devRooms" style="display:none">
+      <p>أنشئ غرفة وأرسل رمزها لصديقك، أو أدخل الرمز الذي أرسله لك.</p>
+      <button class="btn" onclick="createRoom()">➕ أنشئ غرفة جديدة</button>
+      <input id="joinCode" inputmode="numeric" maxlength="4" placeholder="١٢٣٤">
+      <button class="btn" onclick="joinRoom()">🔑 انضم</button>
+    </div>
+    <div id="onlineMsg"></div>
+  </div>
+  <button class="btn" onclick="goBack()">رجوع</button>
+</section>
+
+<section id="stats" class="screen">
+  <h1>سجل الانتصارات</h1>
+  <div class="panel" id="statsBody"></div>
+  <button class="btn" onclick="goBack()">رجوع</button>
+  <button class="btn small" style="background:linear-gradient(#a33,#611)" onclick="resetStats()">🗑️ مسح السجل</button>
+</section>
+
+<section id="rules" class="screen">
+  <h1>قواعد اللعبة</h1>
+  <div class="panel">
+    <p>• اللوح فيه ١٤ حفرة، لكل لاعب ٧ حفر، وفي كل حفرة ٧ حصيات (المجموع ٩٨).</p>
+    <p>• تختار حفرة غير فارغة من جهتك فتأخذ اليد حصاها، ثم تنقر على الحفر بالترتيب لتضع حصاة في كل حفرة. لا يمكن تجاوز أي حفرة، ويجب الوضع بشكل تسلسلي. إذا عدت إلى الحفرة الأصلية تضع فيها حصاة أيضاً.</p>
+    <p>• إذا كان في الحفرة الأخيرة حصاة واحدة أو ثلاث حصيات قبل أن تضع فيها آخر حصاة (فصارت ٢ أو ٤) تأكلها، ثم ترجع بعكس اتجاه التوزيع وتأكل كل حفرة متتالية فيها ٢ أو ٤، وتتوقف عند أول حفرة فيها عدد آخر. لا يجوز أكل حصاة مفردة.</p>
+    <p>• لا يجوز تحريك حفرة فيها حصاة واحدة فقط إلا إذا كنت قد أكلت مرة واحدة على الأقل. إذا لم تكن لديك نقلة مسموحة ينتقل الدور إلى خصمك.</p>
+    <p>• إذا أردت تغيير الحفرة التي اخترتها، انقر بالزر الأيمن (أو اضغط مطولاً على الهاتف) واختر «تراجع» بعد أخذ الحصى وقبل وضع أول حصاة في الحفرة التالية، فتعود الحصى إلى حفرتها وتختار حفرة أخرى. لا يمكن التراجع بعد بدء التوزيع.</p>
+    <p>• يمكن الأكل من جهتك أو جهة الخصم، والحصى المأكول يُضاف إلى رصيدك.</p>
+    <p>• لا يظهر لك عدد حصى حفرة الخصم إذا كان حصاها يتجاوز نهاية جهتك في لفة واحدة (يظهر «؟»).</p>
+    <p>• إذا فرغت جهة لاعب، يجب على الخصم أن يلعب نقلة توصل حصاة واحدة على الأقل إلى تلك الجهة. إذا لم يكن ذلك ممكناً تنتهي اللعبة.</p>
+    <p>• الفائز صاحب الرصيد الأعلى.</p>
+  </div>
+  <button class="btn" onclick="goBack()">رجوع</button>
+</section>
+
+<section id="settings" class="screen">
+  <h1>الإعدادات</h1>
+  <div class="panel">
+    <label>اتجاه التوزيع:
+      <select id="opt-direction"><option value="ccw">عكس عقارب الساعة</option><option value="cw">مع عقارب الساعة</option></select></label>
+    <label>الأكل يلتف حول اللوح كاملاً:
+      <select id="opt-wrap"><option value="0">لا</option><option value="1">نعم</option></select></label>
+    <label>عند النهاية، الحصى الباقي يذهب لصاحب الحفر:
+      <select id="opt-remain"><option value="1">نعم</option><option value="0">لا (يُهمل)</option></select></label>
+    <label>الأكل يمنح دوراً إضافياً:
+      <select id="opt-extra"><option value="0">لا</option><option value="1">نعم</option></select></label>
+    <label>مستوى الحاسوب:
+      <select id="opt-level"><option value="easy">سهل</option><option value="medium" selected>متوسط</option><option value="hard">صعب</option></select></label>
+    <label>سرعة حركة يد الخصم:
+      <select id="opt-speed"><option value="450">بطيئة</option><option value="280" selected>عادية</option><option value="140">سريعة</option></select></label>
+    <p style="font-size:.85rem;opacity:.7">تُطبَّق إعدادات القواعد من اللعبة التالية. في اللعب عبر الإنترنت تُطبَّق إعدادات منشئ الغرفة.</p>
+  </div>
+  <button class="btn" onclick="saveSettings();goBack()">حفظ ورجوع</button>
+</section>
+
+<section id="game" class="screen">
+  <div class="hud">
+    <div class="player" id="topBox"><div id="topName"></div><div class="score" id="topScore">0</div></div>
+    <div>
+      <button class="btn small" onclick="restart()">🔄 إعادة</button>
+      <button class="btn small" id="soundBtn" onclick="toggleSound()">🔊</button>
+      <button class="btn small" onclick="show('rules')" title="قواعد اللعبة">📜</button>
+      <button class="btn small" onclick="show('settings')" title="الإعدادات">⚙️</button>
+      <button class="btn small" onclick="leaveGame()">🏠 القائمة</button>
+    </div>
+    <div class="player" id="bottomBox"><div id="bottomName"></div><div class="score" id="bottomScore">0</div></div>
+  </div>
+  <div id="roomInfo"></div>
+  <div class="board">
+    <div class="row" id="top"></div>
+    <div class="divider"></div>
+    <div class="row" id="bottom"></div>
+  </div>
+  <div id="msg"></div>
+  <details class="session-bar" id="sessionBar">
+    <summary id="sessionSummary"></summary>
+    <div id="sessionList"></div>
+  </details>
+</section>
+
+<div class="ctx" id="ctxMenu" oncontextmenu="event.preventDefault()">
+  <button id="undoBtn" onclick="undoSow()">↩️ تراجع — اختيار حفرة أخرى</button>
+  <div class="hint" id="undoHint"></div>
+</div>
+
+<div id="hand">
+<!-- Pose 1: placing (photo 1) -->
+<svg class="pose-pinch" viewBox="0 0 300 300" overflow="visible" aria-hidden="true"><defs>
+ <linearGradient id="askin" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f1c29c"/><stop offset=".45" stop-color="#dfa47c"/><stop offset="1" stop-color="#b5754d"/></linearGradient>
+ <linearGradient id="afing" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d0936a"/><stop offset=".5" stop-color="#eab38c"/><stop offset="1" stop-color="#c7885f"/></linearGradient>
+ <linearGradient id="adark" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c8875e"/><stop offset="1" stop-color="#9c6040"/></linearGradient>
+ <linearGradient id="aarm" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#e2a780"/><stop offset=".6" stop-color="#cf9168"/><stop offset="1" stop-color="#b87a52"/></linearGradient>
+ <linearGradient id="acloth" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#f4efe4"/><stop offset=".5" stop-color="#e3dccd"/><stop offset="1" stop-color="#c9c0ae"/></linearGradient>
+ <radialGradient id="ahi" cx=".4" cy=".35" r=".55"><stop offset="0" stop-color="#fff" stop-opacity=".38"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+ <radialGradient id="anail" cx=".45" cy=".35" r=".7"><stop offset="0" stop-color="#fdebe0"/><stop offset=".8" stop-color="#eec3ac"/><stop offset="1" stop-color="#d9a68c"/></radialGradient>
+ <radialGradient id="apeb" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#8c8782"/><stop offset=".55" stop-color="#4a4643"/><stop offset="1" stop-color="#232120"/></radialGradient>
+ <radialGradient id="apeb2" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#c77b67"/><stop offset=".6" stop-color="#7d3f33"/><stop offset="1" stop-color="#4a221b"/></radialGradient>
+ <filter id="asoft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="2"/></filter>
+ <filter id="ash" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="5"/></filter></defs>
+ <!-- forearm running off the board -->
+ <path d="M196 76 C220 60 250 54 280 40 L520 -130 L590 -40 L300 150 C285 168 262 184 236 190 Z" fill="url(#aarm)"/>
+ <!-- shirt sleeve with folds -->
+ <path d="M258 34 C270 14 290 0 308 -8 L560 -210 L690 -40 L334 176 C314 174 298 162 288 146 C270 118 258 76 258 34 Z" fill="url(#acloth)"/>
+ <path d="M300 40 C312 70 318 104 318 134 M330 30 C346 60 352 96 350 128 M286 30 q20 -4 40 -18" stroke="#b5ab97" stroke-width="2" fill="none" opacity=".6" filter="url(#asoft)"/>
+ <path d="M258 34 C258 76 270 118 288 146 C298 162 314 174 334 176" stroke="#a69c88" stroke-width="2.5" fill="none"/>
+ <!-- curled little & ring fingers -->
+ <path d="M196 182 C192 202 194 220 204 228 C214 234 224 226 222 212 C220 200 218 190 214 178 Z" fill="url(#adark)" stroke="#94593a" stroke-width="1"/>
+ <path d="M199 210 q8 3 15 -1" stroke="#8a5234" stroke-width="1.3" fill="none" stroke-linecap="round" opacity=".75"/>
+ <path d="M168 192 C162 214 162 236 172 246 C184 254 198 246 198 230 C198 214 196 202 192 190 Z" fill="url(#adark)" stroke="#94593a" stroke-width="1"/>
+ <path d="M167 224 q12 4 24 -1" stroke="#8a5234" stroke-width="1.3" fill="none" stroke-linecap="round" opacity=".75"/>
+ <!-- middle finger, half bent -->
+ <path d="M136 188 C126 212 116 238 118 258 C120 272 134 276 142 266 C150 252 156 232 166 206 Z" fill="url(#afing)" stroke="#94593a" stroke-width="1"/>
+ <path d="M120 260 C120 268 126 272 132 270 C136 266 136 258 131 255 C126 253 121 255 120 260 Z" fill="url(#anail)" stroke="#c99479" stroke-width=".8"/>
+ <path d="M127 226 q12 5 24 2" stroke="#8a5234" stroke-width="1.3" fill="none" stroke-linecap="round" opacity=".75"/><path d="M121 246 q9 4 18 2" stroke="#8a5234" stroke-width="1.3" fill="none" stroke-linecap="round" opacity=".75"/>
+ <!-- thumb -->
+ <path d="M122 146 C104 166 90 196 84 226 C80 246 86 260 98 258 C108 256 110 242 114 226 C120 204 132 184 146 170 Z" fill="url(#afing)" stroke="#94593a" stroke-width="1"/>
+ <path d="M86 240 C85 250 90 256 97 254 C102 250 102 241 97 237 C92 234 87 236 86 240 Z" fill="url(#anail)" stroke="#c99479" stroke-width=".8"/>
+ <path d="M96 206 q10 6 20 2" stroke="#8a5234" stroke-width="1.3" fill="none" stroke-linecap="round" opacity=".75"/>
+ <!-- pebbles held against the palm -->
+ <ellipse cx="112" cy="250" rx="10" ry="8" fill="url(#apeb2)"/>
+ <!-- index finger, extended into the pit -->
+ <path d="M112 158 C96 188 76 224 56 260 C48 274 50 290 62 290 C72 290 78 280 84 266 C100 234 122 206 142 186 Z" fill="url(#afing)" stroke="#94593a" stroke-width="1.1"/>
+ <path d="M108 172 C92 202 76 232 62 262" stroke="#fff" stroke-width="4" fill="none" opacity=".22" filter="url(#asoft)" stroke-linecap="round"/>
+ <path d="M54 274 C52 284 57 291 64 289 C70 286 70 276 66 271 C61 267 56 269 54 274 Z" fill="url(#anail)" stroke="#c99479" stroke-width=".8"/>
+ <path d="M84 216 q10 7 21 3" stroke="#8a5234" stroke-width="1.3" fill="none" stroke-linecap="round" opacity=".75"/><path d="M86 221 q8 4 15 2" stroke="#8a5234" stroke-width="1.3" fill="none" stroke-linecap="round" opacity=".75"/><path d="M66 248 q8 5 16 2" stroke="#8a5234" stroke-width="1.3" fill="none" stroke-linecap="round" opacity=".75"/>
+ <!-- back of the hand -->
+ <path d="M118 152 C128 112 168 80 214 70 C242 64 262 88 266 118 C270 150 244 176 208 192 C174 206 138 206 120 192 C108 180 112 166 118 152 Z" fill="url(#askin)"/>
+ <path d="M118 152 C128 112 168 80 214 70 C242 64 262 88 266 118 C270 150 244 176 208 192 C174 206 138 206 120 192 C108 180 112 166 118 152 Z" fill="url(#ahi)"/>
+ <path d="M226 92 C210 118 190 150 172 186 M244 104 C226 132 210 160 196 186 M206 86 C184 110 162 140 144 180" stroke="#b97b53" stroke-width="2.6" fill="none" opacity=".38" filter="url(#asoft)"/>
+ <path d="M236 96 C226 112 230 126 218 142 C208 156 210 168 198 180" stroke="#7d6a8c" stroke-width="2.4" fill="none" opacity=".22" filter="url(#asoft)"/>
+ <ellipse cx="150" cy="192" rx="12" ry="8" fill="#f3c8a6" opacity=".7"/><ellipse cx="180" cy="196" rx="11" ry="7" fill="#f3c8a6" opacity=".6"/>
+ <!-- pebble being released between thumb and index -->
+ <ellipse cx="80" cy="282" rx="10" ry="8" fill="url(#apeb)"/>
+ <ellipse cx="76" cy="279" rx="3.5" ry="2.5" fill="#fff" opacity=".35"/>
+</svg>
+<!-- Pose 2: taking (photo 2) -->
+<svg class="pose-scoop" viewBox="0 0 300 280" overflow="visible" aria-hidden="true"><defs>
+ <linearGradient id="bskin" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f1c29c"/><stop offset=".45" stop-color="#dfa47c"/><stop offset="1" stop-color="#b5754d"/></linearGradient>
+ <linearGradient id="bfing" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d0936a"/><stop offset=".5" stop-color="#eab38c"/><stop offset="1" stop-color="#c7885f"/></linearGradient>
+ <linearGradient id="bdark" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c8875e"/><stop offset="1" stop-color="#9c6040"/></linearGradient>
+ <linearGradient id="barm" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#e2a780"/><stop offset=".6" stop-color="#cf9168"/><stop offset="1" stop-color="#b87a52"/></linearGradient>
+ <linearGradient id="bcloth" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#f4efe4"/><stop offset=".5" stop-color="#e3dccd"/><stop offset="1" stop-color="#c9c0ae"/></linearGradient>
+ <radialGradient id="bhi" cx=".4" cy=".35" r=".55"><stop offset="0" stop-color="#fff" stop-opacity=".38"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+ <radialGradient id="bnail" cx=".45" cy=".35" r=".7"><stop offset="0" stop-color="#fdebe0"/><stop offset=".8" stop-color="#eec3ac"/><stop offset="1" stop-color="#d9a68c"/></radialGradient>
+ <radialGradient id="bpeb" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#8c8782"/><stop offset=".55" stop-color="#4a4643"/><stop offset="1" stop-color="#232120"/></radialGradient>
+ <radialGradient id="bpeb2" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#c77b67"/><stop offset=".6" stop-color="#7d3f33"/><stop offset="1" stop-color="#4a221b"/></radialGradient>
+ <filter id="bsoft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="2"/></filter>
+ <filter id="bsh" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="5"/></filter></defs>
+ <path d="M190 52 C214 40 244 34 270 20 L490 -150 L570 -60 L296 116 C280 134 258 150 232 156 Z" fill="url(#barm)"/>
+ <path d="M246 18 C258 0 278 -12 296 -20 L540 -230 L680 -60 L322 150 C302 150 286 140 276 126 C258 100 246 60 246 18 Z" fill="url(#bcloth)"/>
+ <path d="M290 26 C302 56 308 90 306 120 M320 16 C336 46 342 82 340 112" stroke="#b5ab97" stroke-width="2" fill="none" opacity=".6" filter="url(#bsoft)"/>
+ <path d="M246 18 C246 60 258 100 276 126 C286 140 302 150 322 150" stroke="#a69c88" stroke-width="2.5" fill="none"/>
+ <!-- thumb wrapped on the left -->
+ <path d="M76 116 C54 132 44 166 54 194 C60 210 78 208 80 192 C82 168 92 148 108 134 Z" fill="url(#bfing)" stroke="#94593a" stroke-width="1"/>
+ <path d="M56 186 C56 196 63 201 70 197 C74 192 72 183 66 181 C60 180 57 182 56 186 Z" fill="url(#bnail)" stroke="#c99479" stroke-width=".8"/>
+ <!-- curled fingers dipping into the pit -->
+ <g class="fingers">
+  <path d="M92 150 C86 178 88 206 100 222 C110 234 124 228 126 212 C128 192 126 172 124 156 Z" fill="url(#bdark)" stroke="#94593a" stroke-width="1"/>
+  <path d="M126 158 C122 188 124 216 136 234 C146 246 162 240 164 224 C166 202 162 180 160 162 Z" fill="url(#bdark)" stroke="#94593a" stroke-width="1"/>
+  <path d="M162 160 C160 188 162 214 174 230 C184 240 198 234 198 218 C198 198 196 178 194 160 Z" fill="url(#bdark)" stroke="#94593a" stroke-width="1"/>
+  <path d="M196 152 C196 176 200 196 210 208 C220 216 232 208 230 194 C228 178 224 164 220 150 Z" fill="url(#bdark)" stroke="#94593a" stroke-width="1"/>
+  <path d="M92 186 q16 6 32 0" stroke="#8a5234" stroke-width="1.3" fill="none" stroke-linecap="round" opacity=".75"/><path d="M126 194 q18 6 36 0" stroke="#8a5234" stroke-width="1.3" fill="none" stroke-linecap="round" opacity=".75"/><path d="M164 192 q16 6 32 0" stroke="#8a5234" stroke-width="1.3" fill="none" stroke-linecap="round" opacity=".75"/><path d="M200 182 q12 5 26 -1" stroke="#8a5234" stroke-width="1.3" fill="none" stroke-linecap="round" opacity=".75"/>
+ </g>
+ <!-- back of the hand -->
+ <path d="M70 110 C74 66 124 38 182 36 C228 34 262 62 262 100 C262 132 228 158 182 164 C134 170 86 156 70 110 Z" fill="url(#bskin)"/>
+ <path d="M70 110 C74 66 124 38 182 36 C228 34 262 62 262 100 C262 132 228 158 182 164 C134 170 86 156 70 110 Z" fill="url(#bhi)"/>
+ <path d="M212 56 C190 86 168 120 150 156 M232 70 C212 98 194 130 180 160 M190 48 C166 76 140 110 120 150 M168 46 C140 72 112 104 94 140" stroke="#b97b53" stroke-width="2.8" fill="none" opacity=".36" filter="url(#bsoft)"/>
+ <path d="M222 62 C210 82 214 98 200 116 C190 130 192 144 180 156" stroke="#7d6a8c" stroke-width="2.4" fill="none" opacity=".22" filter="url(#bsoft)"/>
+ <ellipse cx="108" cy="150" rx="15" ry="9" fill="#f3c8a6" opacity=".75"/><ellipse cx="143" cy="159" rx="15" ry="9" fill="#f3c8a6" opacity=".75"/>
+ <ellipse cx="178" cy="160" rx="14" ry="9" fill="#f3c8a6" opacity=".7"/><ellipse cx="208" cy="152" rx="12" ry="8" fill="#f3c8a6" opacity=".65"/>
+</svg><img class="photo" src="assets/hand.png" alt="" draggable="false"><span class="in"></span></div>
+
+<div class="overlay" id="over"><div class="panel">
+  <h1 id="resultTitle"></h1><p id="resultText"></p><p id="resultStats"></p>
+  <button class="btn" onclick="hideOver();restart()">العب مجدداً</button>
+  <button class="btn" onclick="hideOver();leaveGame()">القائمة الرئيسية</button>
+</div></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const AR = n => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
+// River-stone tones: greys, slate, sand, basalt, cream
+const COLORS = ['#ebe5d9','#d8cfc1','#b9b0a2','#9a948b','#6f6b66','#4a4744','#2e2c2b','#6e3b32','#8c4b3e','#a7684f','#c2a383','#d9c3a5'];
+const API = (window.GAME_CONFIG && GAME_CONFIG.SERVER_URL) || '';
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+let settings = JSON.parse(localStorage.getItem('mancala-settings') || '{}');
+let state, mode = 'cpu', pitEls = [], shown = [];   // shown = pits as currently displayed
+let busy = false, sow = null;                        // sow = human sowing in progress
+let online = null;                                   // { room, player, token, es, players, queue }
+
+// ---------- Screens & settings ----------
+let backStack = [];
+function show(id) {
+  const cur = document.querySelector('.screen.active');
+  if (['settings', 'rules', 'stats'].includes(id) && cur && cur.id !== id) backStack.push(cur.id);
+  if (id === 'menu') backStack = [];
+  document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === id));
+  if (id === 'settings') loadSettings();
+  if (id === 'stats') renderStats();
+  if (id !== 'game') hideHand();
+  if (id === 'game') {
+    renderSession();
+    if (sow) setHand(sow.cur, 'pinch', sow.left); // came back while placing stones
+  }
+}
+function goBack() { show(backStack.pop() || 'menu'); }
+function loadSettings() {
+  const d = Object.assign({ direction:'ccw', wrap:'0', remain:'1', extra:'0', level:'medium', speed:'280' }, settings);
+  $('opt-direction').value = d.direction; $('opt-wrap').value = d.wrap; $('opt-remain').value = d.remain;
+  $('opt-extra').value = d.extra; $('opt-level').value = d.level; $('opt-speed').value = d.speed;
+}
+function saveSettings() {
+  settings = { direction:$('opt-direction').value, wrap:$('opt-wrap').value, remain:$('opt-remain').value,
+    extra:$('opt-extra').value, level:$('opt-level').value, speed:$('opt-speed').value };
+  localStorage.setItem('mancala-settings', JSON.stringify(settings));
+}
+loadSettings(); saveSettings();
+const gameOptions = () => ({ direction:settings.direction, captureWrap:settings.wrap === '1',
+  remainingToOwner:settings.remain === '1', extraTurnOnCapture:settings.extra === '1' });
+
+// ---------- Who is looking at the board ----------
+// The viewer's side is always at the bottom. Hidden counts are computed for the viewer.
+function viewer() {
+  if (mode === 'cpu') return 1;
+  if (mode === 'online') return online.player;
+  return state.currentPlayer; // same device: whoever's turn it is
+}
+const flipped = () => mode === 'online' && online.player === 2;
+function pname(p) {
+  if (mode === 'cpu') return p === 1 ? (FBGame.playerName() || 'أنت') : 'الحاسوب';
+  if (mode === 'online') {
+    const pl = online.players && online.players[p];
+    const n = pl ? pl.name : 'بانتظار صديق…';
+    return p === online.player ? `${n} (أنت)` : n;
+  }
+  return p === 1 ? 'اللاعب ١' : 'اللاعب ٢';
+}
+const isMyTurn = () => state.status === 'active' &&
+  (mode === 'local' || (mode === 'cpu' && state.currentPlayer === 1) ||
+   (mode === 'online' && state.currentPlayer === online.player && online.players && online.players[2]));
+
+// ---------- Board rendering ----------
+function buildBoard() {
+  const top = $('top'), bottom = $('bottom'); top.innerHTML = bottom.innerHTML = ''; pitEls = [];
+  for (let i = 0; i < 14; i++) {
+    const el = document.createElement('div'); el.className = 'pit';
+    el.innerHTML = `<div class="stones"></div><span class="count"></span>`;
+    el.onclick = () => onPit(i); pitEls[i] = el;
+  }
+  // Counter-clockwise visually: bottom row left->right, top row right->left.
+  const [b, t] = flipped() ? [[7,8,9,10,11,12,13],[6,5,4,3,2,1,0]] : [[0,1,2,3,4,5,6],[13,12,11,10,9,8,7]];
+  b.forEach(i => bottom.appendChild(pitEls[i])); t.forEach(i => top.appendChild(pitEls[i]));
+}
+function seeded(i, k) { const x = Math.sin(i * 97 + k * 31.7) * 10000; return x - Math.floor(x); }
+function renderPit(i) {
+  const n = shown[i];
+  const hidden = Mancala.isHiddenFor({ pits: shown, options: state.options }, i, viewer());
+  const visible = hidden ? 20 : Math.min(n, 26); // hidden pits show a heap that can't be counted
+  const spread = Math.min(1, 0.45 + visible * 0.05);
+  let html = '';
+  for (let k = 0; k < visible; k++) {
+    const a = k * 2.399 + seeded(i, k) * 0.9, r = Math.min(30, 9.5 * Math.sqrt(k) * spread + seeded(k, i) * 3);
+    const sc = (0.82 + seeded(k, i + 9) * 0.3).toFixed(2);
+    const x = 50 + Math.cos(a) * r - 15.5, y = 52 + Math.sin(a) * r * 0.9 - 12.5 - (k >= 12 ? 5 : 0);
+    html += `<div class="stone" style="left:${x}%;top:${y}%;--c:${COLORS[Math.floor(seeded(k + 3, i) * COLORS.length)]};transform:rotate(${Math.floor(seeded(i + 5, k) * 180)}deg) scale(${sc});z-index:${k}"></div>`;
+  }
+  pitEls[i].querySelector('.stones').innerHTML = html;
+  const c = pitEls[i].querySelector('.count');
+  c.textContent = hidden ? '؟' : AR(n); c.classList.toggle('hidden', hidden);
+}
+function render() {
+  for (let i = 0; i < 14; i++) renderPit(i);
+  const me = flipped() ? 2 : 1, them = me === 1 ? 2 : 1;
+  const box = (id, p) => {
+    const ph = mode === 'online' && online.players && online.players[p] && online.players[p].photo;
+    $(id + 'Name').innerHTML = (ph ? `<img class="avatar" src="${encodeURI(ph)}" alt="">` : '') + pname(p) + (mode === 'online' && online.players && online.players[p] && !online.players[p].online ? ' <span class="off">(غير متصل)</span>' : '');
+    $(id + 'Score').textContent = AR(state.scores[p]);
+    $(id + 'Box').classList.toggle('turn', state.currentPlayer === p && state.status === 'active');
+  };
+  box('bottom', me); box('top', them);
+  const legal = (!busy && !sow && isMyTurn()) ? Mancala.GetLegalMoves(state, state.currentPlayer) : [];
+  pitEls.forEach((el, i) => {
+    el.classList.toggle('legal', legal.includes(i));
+    el.classList.toggle('next', !!sow && sow.expected === i);
+  });
+}
+
+// ---------- The hand ----------
+function pitCenter(i) { const r = pitEls[i].getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
+function setHand(i, pose, inHand, hideCount) {
+  if (!$('game').classList.contains('active')) return;
+  const h = $('hand'), c = pitCenter(i);
+  h.style.display = 'block';
+  h.classList.remove('pinch', 'scoop', 'tap', 'grab'); void h.offsetWidth; h.classList.add(pose);
+  {   // photo hand: size relative to the pit, drop point on the pit centre
+    const pw = pitEls[i].getBoundingClientRect().width, w = pw * 3.3, ih = w * 230 / 477;
+    h.classList.add('photo');
+    // the mover's side decides where the hand comes from: own side = bottom, opponent = top
+    const topPlayer = flipped() ? 1 : 2, opp = state.currentPlayer === topPlayer;
+    h.classList.toggle('opp', opp);
+    h.style.width = w + 'px';
+    const ax = 0.04, ay = 0.55; // front of the hand (thumb tip); both hands rotate around this point
+    h.style.left = (c.x - w * ax) + 'px'; h.style.top = (c.y - ih * ay) + 'px';
+    const bp = h.querySelector('.in');
+    bp.textContent = hideCount ? '؟' : AR(inHand); bp.style.display = inHand > 0 ? '' : 'none';
+    return;
+  }
+  if (window.Hand3D) {   // real 3D hand; #hand only carries the stone counter
+    h.classList.add('three');
+    Hand3D.show(c.x, c.y, pose, pitEls[i].getBoundingClientRect().width);
+    h.style.left = c.x + 'px'; h.style.top = c.y + 'px';
+    const b3 = h.querySelector('.in');
+    b3.textContent = hideCount ? '؟' : AR(inHand); b3.style.display = inHand > 0 ? '' : 'none';
+    return;
+  }
+  const w = h.offsetWidth, ax = pose === 'pinch' ? 66 / 300 : 150 / 300, ay = pose === 'pinch' ? 284 / 300 : 228 / 300;
+  h.style.left = (c.x - w * ax) + 'px'; h.style.top = (c.y - w * ay) + 'px';
+  const b = h.querySelector('.in');
+  b.textContent = hideCount ? '؟' : AR(inHand); b.style.display = inHand > 0 ? '' : 'none';
+}
+// Placing pose (photo 1) + a pebble falling into the pit + click sound
+function moveHand(i, inHand, hideCount) {
+  setHand(i, 'pinch', inHand, hideCount);
+  $('hand').classList.add('tap'); if (window.Hand3D) Hand3D.tap();
+  const c = pitCenter(i), d = document.createElement('div');
+  d.className = 'stone drop'; d.style.setProperty('--c', COLORS[Math.floor(Math.random() * COLORS.length)]);
+  d.style.left = c.x + 'px'; d.style.top = c.y + 'px';
+  document.body.appendChild(d); setTimeout(() => d.remove(), 260);
+  setTimeout(() => { sfx.click(); pitEls[i].classList.remove('bump'); void pitEls[i].offsetWidth; pitEls[i].classList.add('bump'); }, 170);
+}
+// Taking pose (photo 2): cup the hand over the pit, curl the fingers, lift
+async function pickUp(i, n, hideCount) {
+  setHand(i, 'scoop', n, hideCount);
+  $('hand').classList.add('grab'); if (window.Hand3D) Hand3D.grab(); sfx.rattle(Math.min(n, 10));
+  await sleep(650);
+}
+// Captured pebbles fly to the capturer's score box
+async function flyToScore(captured, mover) {
+  const me = flipped() ? 2 : 1, box = $(mover === me ? 'bottomBox' : 'topBox').getBoundingClientRect();
+  const tx = box.left + box.width / 2, ty = box.top + box.height / 2;
+  for (const c of captured) {
+    const p = pitCenter(c.pit);
+    for (let k = 0; k < Math.min(c.count, 6); k++) {
+      const d = document.createElement('div'); d.className = 'stone fly';
+      d.style.setProperty('--c', COLORS[Math.floor(Math.random() * COLORS.length)]);
+      d.style.left = (p.x + (Math.random() - .5) * 20) + 'px'; d.style.top = (p.y + (Math.random() - .5) * 20) + 'px';
+      document.body.appendChild(d);
+      setTimeout(() => { d.style.left = tx + 'px'; d.style.top = ty + 'px'; d.style.opacity = '.3'; }, 30 + k * 60);
+      setTimeout(() => d.remove(), 800 + k * 60);
+    }
+    shown[c.pit] = 0; renderPit(c.pit); sfx.rattle(4);
+    await sleep(220);
+  }
+  const b = $(mover === me ? 'bottomBox' : 'topBox'); b.classList.remove('gain'); void b.offsetWidth; b.classList.add('gain');
+  sfx.win();
+}
+function hideHand() { $('hand').style.display = 'none'; if (window.Hand3D) Hand3D.hide(); }
+
+// ---------- Sound (generated, no files) ----------
+const sfx = (() => {
+  let ctx = null, muted = localStorage.getItem('mancala-muted') === '1';
+  const ac = () => { if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)(); if (ctx.state === 'suspended') ctx.resume(); return ctx; };
+  function click(delay = 0, pitch = 1) {
+    if (muted) return; const c = ac(), t = c.currentTime + delay;
+    const len = 0.05, buf = c.createBuffer(1, c.sampleRate * len, c.sampleRate), d = buf.getChannelData(0);
+    for (let j = 0; j < d.length; j++) d[j] = (Math.random() * 2 - 1) * Math.pow(1 - j / d.length, 6);
+    const src = c.createBufferSource(); src.buffer = buf;
+    const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = (1800 + Math.random() * 1400) * pitch; bp.Q.value = 3;
+    const g = c.createGain(); g.gain.value = 0.9;
+    src.connect(bp).connect(g).connect(c.destination); src.start(t);
+  }
+  return {
+    click: () => click(),
+    rattle: n => { for (let k = 0; k < n; k++) click(k * 0.035 + Math.random() * 0.02, 0.8); },
+    win: () => { if (muted) return; const c = ac(), o = c.createOscillator(), g = c.createGain(); o.type = 'triangle';
+      o.frequency.setValueAtTime(520, c.currentTime); o.frequency.exponentialRampToValueAtTime(880, c.currentTime + .18);
+      g.gain.setValueAtTime(.12, c.currentTime); g.gain.exponentialRampToValueAtTime(.001, c.currentTime + .35);
+      o.connect(g).connect(c.destination); o.start(); o.stop(c.currentTime + .4); },
+    toggle() { muted = !muted; localStorage.setItem('mancala-muted', muted ? '1' : '0'); return muted; },
+    get muted() { return muted; }
+  };
+})();
+function toggleSound() { $('soundBtn').textContent = sfx.toggle() ? '🔇' : '🔊'; }
+addEventListener('resize', () => { if (sow) setHand(sow.cur, 'pinch', sow.left); });
+
+// ---------- Game start ----------
+function startGame(m) {
+  mode = m; busy = false; sow = null;
+  if (m !== 'online') { closeOnline(); state = Mancala.InitializeGame(gameOptions()); }
+  shown = state.pits.slice();
+  buildBoard(); show('game'); render(); hideHand(); turnMsg();
+  $('roomInfo').innerHTML = mode === 'online' && online.room.length <= 4 ? `رمز الغرفة — أرسله لصديقك: <b>${AR(online.room)}</b>` : '';
+}
+function restart() {
+  if (mode === 'online') return post('/api/rematch', { room: online.room, token: online.token });
+  startGame(mode);
+}
+function leaveGame() { if (mode === 'online') closeOnline(); show('menu'); }
+
+function turnMsg() {
+  if (state.status !== 'active') return;
+  if (mode === 'online' && !(online.players && online.players[2])) { $('msg').textContent = (FBGame.active ? 'أُرسلت الدعوة — بانتظار أن يفتح صديقك اللعبة من فيسبوك' : 'بانتظار صديقك — أرسل له رمز الغرفة: ' + AR(online.room)); return; }
+  const opp = state.currentPlayer === 1 ? 2 : 1;
+  const feed = Mancala.sideEmpty(state, opp) ? ' — جهة الخصم فارغة، يجب أن تُطعمها' : '';
+  $('msg').textContent = (isMyTurn() ? (mode === 'local' ? `الدور على ${pname(state.currentPlayer)}` : 'دورك! اختر حفرة') : `الدور على ${pname(state.currentPlayer)}…`) + feed;
+}
+
+// ---------- Human sowing: pick a pit, then click each next pit in order ----------
+function onPit(i) {
+  if (sow) {
+    if (i !== sow.expected) {
+      pitEls[i].classList.remove('wrong'); void pitEls[i].offsetWidth; pitEls[i].classList.add('wrong');
+      $('msg').textContent = 'ضع الحصاة في الحفرة التالية المضيئة — لا يمكن تجاوز أي حفرة';
+      return;
+    }
+    shown[i]++; sow.left--; sow.cur = i; sow.expected = Mancala.nextPit(i, state.options.direction);
+    renderPit(i); moveHand(i, sow.left);
+    if (sow.left === 0) { const pit = sow.pit; sow = null; render(); commitMove(pit); }
+    else { $('msg').textContent = `بقي في يدك ${AR(sow.left)} — انقر الحفرة التالية`; render(); }
+    return;
+  }
+  if (busy || !isMyTurn()) return;
+  const v = Mancala.ValidateMove(state, state.currentPlayer, i);
+  if (!v.ok) { $('msg').textContent = v.reason; return; }
+  const n = shown[i];
+  busy = true; pitEls[i].classList.add('selected');
+  pickUp(i, n).then(() => {
+    shown[i] = 0; renderPit(i);
+    sow = { pit: i, left: n, total: n, cur: i, expected: Mancala.nextPit(i, state.options.direction) };
+    busy = false;
+    setHand(i, 'pinch', n);
+    $('msg').textContent = `أخذت ${AR(n)} حصاة — انقر الحفرة التالية لوضع أول حصاة`;
+    render();
+  });
+  render();
+}
+
+// ---------- Undo the chosen pit (right-click / long-press menu) ----------
+function hideCtx() { $('ctxMenu').classList.remove('show'); }
+addEventListener('contextmenu', e => {
+  if (!$('game').classList.contains('active')) return;
+  e.preventDefault();
+  // undo only between taking the stones and placing the first one in the next pit
+  const canUndo = !!sow && sow.left === sow.total;
+  $('undoBtn').disabled = !canUndo;
+  $('undoHint').textContent = canUndo ? 'ستعود الحصى إلى الحفرة المختارة'
+    : (sow ? 'لا يمكن التراجع بعد بدء التوزيع في الحفرة التالية'
+           : 'يمكن التراجع فقط بعد أخذ الحصى وقبل وضع أول حصاة');
+  const m = $('ctxMenu'); m.classList.add('show');
+  const x = Math.min(e.clientX, innerWidth - m.offsetWidth - 8), y = Math.min(e.clientY, innerHeight - m.offsetHeight - 8);
+  m.style.left = x + 'px'; m.style.top = y + 'px';
+});
+addEventListener('click', e => { if (!e.target.closest('#ctxMenu')) hideCtx(); });
+addEventListener('keydown', e => { if (e.key === 'Escape') hideCtx(); });
+addEventListener('scroll', hideCtx, true);
+
+function undoSow() {
+  hideCtx();
+  if (!sow || sow.left !== sow.total) return; // distribution already started
+  pitEls[sow.pit].classList.remove('selected');
+  sow = null;
+  shown = state.pits.slice();        // every stone goes back where it was
+  hideHand(); sfx.rattle(5);
+  render();
+  $('msg').textContent = 'تم التراجع — اختر الحفرة التي تريدها';
+}
+
+async function commitMove(pit) {
+  busy = true; pitEls[pit].classList.remove('selected');
+  if (mode === 'online') {
+    const r = await post('/api/move', { room: online.room, token: online.token, pit });
+    if (r.error) { $('msg').textContent = r.error; shown = state.pits.slice(); busy = false; hideHand(); render(); }
+    return; // the server broadcast completes the move (see onServerMessage)
+  }
+  const res = Mancala.ExecuteMove(state, state.currentPlayer, pit);
+  await finishMove(res.state, res.captured, state.currentPlayer);
+}
+
+// ---------- Automatic sowing (computer / remote friend) ----------
+async function autoSow(pit, path, owner) {
+  busy = true; render();
+  const hide = Mancala.isHiddenFor({ pits: shown, options: state.options }, pit, viewer());
+  let left = shown[pit];
+  pitEls[pit].classList.add('selected');
+  await pickUp(pit, left, hide);
+  shown[pit] = 0; renderPit(pit);
+  setHand(pit, 'pinch', left, hide); await sleep(+settings.speed);
+  for (const p of path) {
+    left--; moveHand(p, left, hide); await sleep(+settings.speed);
+    shown[p]++; renderPit(p);
+  }
+  pitEls[pit].classList.remove('selected');
+}
+
+async function finishMove(newState, captured, mover) {
+  busy = true;
+  if (captured.length) {
+    const total = captured.reduce((a, c) => a + c.count, 0);
+    $('msg').textContent = `${pname(mover)} أكل ${AR(total)} حصاة!`;
+    hideHand();
+    captured.forEach(c => pitEls[c.pit].classList.add('capture'));
+    await sleep(700);
+    captured.forEach(c => pitEls[c.pit].classList.remove('capture'));
+    await flyToScore(captured, mover);
+    await sleep(400);
+  } else await sleep(300);
+  hideHand();
+  state = newState; shown = state.pits.slice(); busy = false; render();
+  if (state.status === 'finished') return finish();
+  turnMsg();
+  // turn came back to the mover because the opponent had no allowed move
+  if (state.currentPlayer === mover && !(captured.length && state.options.extraTurnOnCapture))
+    $('msg').textContent = `لا توجد نقلة مسموحة لـ${pname(mover === 1 ? 2 : 1)} — يبقى الدور على ${pname(mover)}`;
+  if (mode === 'cpu' && state.currentPlayer === 2) {
+    await sleep(600);
+    const pit = Mancala.ChooseComputerMove(state, settings.level);
+    const res = Mancala.ExecuteMove(state, 2, pit);
+    await autoSow(pit, res.path, 2);
+    await finishMove(res.state, res.captured, 2);
+  }
+}
+
+function finish() {
+  const w = state.winner, me = viewer();
+  let title = w === 0 ? 'تعادل!' : `🎉 فاز ${pname(w)}`;
+  if (mode === 'cpu' || mode === 'online') title = w === 0 ? 'تعادل!' : (w === me ? '🎉 فزت!' : (mode === 'cpu' ? 'فاز الحاسوب' : 'خسرت هذه المرة'));
+  $('resultTitle').textContent = title;
+  addSessionGame(recordResult());
+  renderSession();
+  const t = totals();
+  $('resultStats').textContent = mode === 'local'
+    ? `السجل على هذا الجهاز: اللاعب ١ — ${AR(stats.local.p1)}، اللاعب ٢ — ${AR(stats.local.p2)}، تعادل — ${AR(stats.local.d)}`
+    : `سجلّك: ${AR(t.w)} فوز — ${AR(t.l)} خسارة — ${AR(t.d)} تعادل${stats.streak > 1 ? ` · سلسلة ${AR(stats.streak)} انتصارات 🔥` : ''}`;
+  $('resultText').textContent = `${pname(1)}: ${AR(state.scores[1])} — ${pname(2)}: ${AR(state.scores[2])}`;
+  $('msg').textContent = 'انتهت اللعبة'; $('over').classList.add('show');
+}
+function hideOver() { $('over').classList.remove('show'); }
+
+// ---------- Win record (localStorage; also saved to the Facebook player when on Facebook) ----------
+const LEVELS = { easy: 'سهل', medium: 'متوسط', hard: 'صعب' };
+function blankStats() {
+  return { cpu: { easy: { w: 0, l: 0, d: 0 }, medium: { w: 0, l: 0, d: 0 }, hard: { w: 0, l: 0, d: 0 } },
+           online: { w: 0, l: 0, d: 0 }, local: { p1: 0, p2: 0, d: 0 }, streak: 0, best: 0 };
+}
+let stats = Object.assign(blankStats(), JSON.parse(localStorage.getItem('mancala-stats') || '{}'));
+function saveStats() {
+  localStorage.setItem('mancala-stats', JSON.stringify(stats));
+  if (FBGame.active) FBInstant.player.setDataAsync({ stats }).catch(() => {});
+}
+// result for this device's player: 'w' | 'l' | 'd'
+function recordResult() {
+  const w = state.winner;
+  if (mode === 'local') { if (w === 0) stats.local.d++; else stats.local['p' + w]++; saveStats(); return null; }
+  const me = viewer(), r = w === 0 ? 'd' : (w === me ? 'w' : 'l');
+  const bucket = mode === 'cpu' ? stats.cpu[settings.level] : stats.online;
+  bucket[r]++;
+  if (r === 'w') { stats.streak++; stats.best = Math.max(stats.best, stats.streak); } else if (r === 'l') stats.streak = 0;
+  saveStats();
+  return r;
+}
+function totals() {
+  const t = { w: 0, l: 0, d: 0 };
+  for (const b of [...Object.values(stats.cpu), stats.online]) { t.w += b.w; t.l += b.l; t.d += b.d; }
+  return t;
+}
+function renderStats() {
+  const t = totals(), games = t.w + t.l + t.d, pct = games ? Math.round(t.w * 100 / games) : 0;
+  const row = (name, b) => `<tr><td>${name}</td><td class="win">${AR(b.w)}</td><td class="loss">${AR(b.l)}</td><td>${AR(b.d)}</td></tr>`;
+  $('statsBody').innerHTML = `
+    <div class="stats-sum">
+      <div><b>${AR(t.w)}</b>انتصار</div><div><b>${AR(pct)}٪</b>نسبة الفوز</div>
+      <div><b>${AR(stats.streak)}</b>سلسلة حالية</div><div><b>${AR(stats.best)}</b>أفضل سلسلة</div>
+    </div>
+    <table class="stats-table"><tr><th></th><th>فوز</th><th>خسارة</th><th>تعادل</th></tr>
+      ${Object.keys(LEVELS).map(k => row('ضد الحاسوب — ' + LEVELS[k], stats.cpu[k])).join('')}
+      ${row('ضد الأصدقاء على فيسبوك', stats.online)}
+    </table>
+`;
+}
+function resetStats() {
+  if (!confirm('هل تريد مسح سجل الانتصارات بالكامل؟')) return;
+  stats = blankStats(); saveStats(); renderStats();
+}
+// ---------- Results of this session (sessionStorage: kept until the tab/window is closed) ----------
+let sessionGames = JSON.parse(sessionStorage.getItem('mancala-session') || '[]');
+const MODE_NAMES = { cpu: 'ضد الحاسوب', online: 'ضد صديق', local: 'نفس الجهاز' };
+function addSessionGame(result) {
+  sessionGames.push({
+    time: new Date().toLocaleTimeString('ar-SY', { hour: '2-digit', minute: '2-digit' }),
+    mode, level: mode === 'cpu' ? settings.level : null,
+    p1: pname(1), p2: pname(2), s1: state.scores[1], s2: state.scores[2],
+    winner: state.winner, result, moves: state.moveHistory.length
+  });
+  sessionStorage.setItem('mancala-session', JSON.stringify(sessionGames));
+}
+function renderSession() {
+  const c = { w: 0, l: 0, d: 0 };
+  sessionGames.forEach(g => { if (g.result) c[g.result]++; });
+  $('sessionSummary').innerHTML = sessionGames.length
+    ? `📋 نتائج الجلسة: <b>${AR(c.w)}</b> فوز — <b>${AR(c.l)}</b> خسارة — <b>${AR(c.d)}</b> تعادل <span style="opacity:.6">(${AR(sessionGames.length)} لعبة) ▾</span>`
+    : '📋 نتائج الجلسة: لم تنتهِ أي لعبة بعد';
+  const links = `<div class="session-links"><button onclick="show('stats')">🏆 السجل الكامل</button>${sessionGames.length ? '<button onclick="clearSession()">🗑️ مسح نتائج الجلسة</button>' : ''}</div>`;
+  if (!sessionGames.length) { $('sessionList').innerHTML = '<div class="session-empty">ستظهر هنا نتيجة كل لعبة تنتهي في هذه الجلسة.</div>' + links; return; }
+  const resText = g => {
+    if (g.result === 'w') return '<span class="res-w">فوز</span>';
+    if (g.result === 'l') return '<span class="res-l">خسارة</span>';
+    if (g.result === 'd' || g.winner === 0) return '<span class="res-d">تعادل</span>';
+    return `<span class="res-w">فاز ${g.winner === 1 ? g.p1 : g.p2}</span>`; // same-device games
+  };
+  const rows = sessionGames.map((g, i) => `<tr class="${i === sessionGames.length - 1 ? 'latest' : ''}">
+      <td>${AR(i + 1)}</td><td>${g.time}</td>
+      <td>${MODE_NAMES[g.mode]}${g.level ? ' — ' + LEVELS[g.level] : ''}</td>
+      <td>${g.p1} (${AR(g.s1)}) — (${AR(g.s2)}) ${g.p2}</td>
+      <td>${AR(g.moves)}</td><td>${resText(g)}</td></tr>`).reverse().join('');
+  $('sessionList').innerHTML = `
+    <table class="session-table"><tr><th>#</th><th>الوقت</th><th>النمط</th><th>النتيجة</th><th>النقلات</th><th>الحصيلة</th></tr>${rows}</table>` + links;
+}
+function clearSession() {
+  if (!confirm('هل تريد مسح نتائج هذه الجلسة؟')) return;
+  sessionGames = []; sessionStorage.removeItem('mancala-session'); renderSession();
+}
+
+async function loadFacebookStats() {
+  try {
+    const d = await FBInstant.player.getDataAsync(['stats']);
+    if (d.stats) { stats = Object.assign(blankStats(), d.stats); localStorage.setItem('mancala-stats', JSON.stringify(stats)); }
+    else saveStats(); // first time on Facebook: upload this device's record
+  } catch (e) { console.warn('stats load failed', e); }
+}
+
+// ---------- Online (server.js) ----------
+async function post(path, body) {
+  try {
+    const r = await fetch(API + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    return await r.json();
+  } catch { return { error: 'تعذر الاتصال بالخادم' }; }
+}
+const myName = () => FBGame.playerName() || 'لاعب';
+async function connectRoom(roomId, joinOnly) {
+  $('onlineMsg').textContent = 'جارٍ الاتصال…';
+  const saved = roomId && JSON.parse(localStorage.getItem('mancala-room-' + roomId) || 'null');
+  const r = await post('/api/room', { room: roomId, name: myName(), photo: FBGame.playerPhoto(), fbId: FBGame.playerId(), options: gameOptions(), joinOnly, token: saved && saved.token });
+  if (r.error) { $('onlineMsg').textContent = r.error; return; }
+  localStorage.setItem('mancala-room-' + r.room, JSON.stringify({ token: r.token }));
+  closeOnline();
+  online = { room: r.room, player: r.player, token: r.token, players: null, queue: Promise.resolve(), started: false };
+  online.es = new EventSource(`${API}/api/stream?room=${encodeURIComponent(r.room)}&token=${r.token}`);
+  online.es.onmessage = e => { const msg = JSON.parse(e.data); online.queue = online.queue.then(() => onServerMessage(msg)); };
+  online.es.onerror = () => { if (mode === 'online') $('msg').textContent = 'انقطع الاتصال… جارٍ إعادة المحاولة'; };
+  $('onlineMsg').textContent = '';
+}
+function closeOnline() { if (online && online.es) online.es.close(); online = null; }
+
+async function onServerMessage(msg) {
+  if (!online) return;
+  online.players = msg.players;
+  if (!online.started) { online.started = true; state = msg.state; mode = 'online'; startGame('online'); return; }
+  if (msg.type === 'move') {
+    const m = msg.move;
+    if (m.player !== online.player) await autoSow(m.pit, m.path, m.player);
+    await finishMove(msg.state, m.captured, m.player);
+    if (m.player === online.player && msg.state.status === 'active' && msg.state.currentPlayer !== online.player)
+      FBGame.notifyTurn(`${myName()} لعب دوره في المنقلة السورية — دورك الآن!`);
+    return;
+  }
+  if (msg.type === 'sync' && !sow) { hideOver(); state = msg.state; shown = state.pits.slice(); hideHand(); busy = false; }
+  if (!busy && !sow) { render(); turnMsg(); } else render();
+}
+
+function createRoom() { connectRoom(null, false); }
+function joinRoom() {
+  const code = $('joinCode').value.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).trim();
+  if (!/^\d{4}$/.test(code)) { $('onlineMsg').textContent = 'أدخل رمزاً من ٤ أرقام'; return; }
+  connectRoom(code, true);
+}
+const DEV = /[?&]dev=1/.test(location.search);
+function playWithFriend() {
+  $('fbFriend').style.display = FBGame.active ? '' : 'none';
+  $('noFb').style.display = 'none';
+  $('devRooms').style.display = FBGame.active && !DEV ? 'none' : '';
+  $('onlineMsg').textContent = '';
+  show('online');
+  if (FBGame.active) inviteFacebookFriend(); // open Facebook's friend picker straight away
+}
+async function inviteFacebookFriend() {
+  try {
+    const ctx = await FBGame.chooseFriend();
+    if (!ctx) return;
+    await connectRoom(ctx, false);
+    FBGame.notifyTurn(`${myName()} يدعوك للعب المنقلة السورية!`);
+  } catch (e) { $('onlineMsg').textContent = 'لم يتم اختيار صديق'; }
+}
+
+// ---------- Boot ----------
+$('soundBtn').textContent = sfx.muted ? '🔇' : '🔊';
+(async () => {
+  await FBGame.init();
+  if (FBGame.active) await loadFacebookStats();
+  if (FBGame.active) {
+    $('fbInvite').style.display = '';
+    const ctx = FBGame.contextId();
+    if (ctx) connectRoom(ctx, false); // opened from a friend's invite/thread: join that game directly
+  }
+})();
+</script>
+</body>
+</html>
